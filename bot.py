@@ -198,38 +198,49 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if text == "بازگشت":
             USER_STATE.pop(user_id)
             await reset_keyboard(update, context)
+            return
         else:
             # Normal submit user function
-            USER_DATA[user_id] = User.get_username(text.lower().replace("@", ""))
-            if USER_DATA.get(user_id) != 0:
-                if USER_DATA.get(user_id)[0] in user_contact:
+            USER_DATA["enter_user"] = User.get_username(text.lower().replace("@", ""))
+            if USER_DATA.get("enter_user") != 0:
+                if USER_DATA.get("enter_user")[0] in user_contact:
                     USER_STATE[user_id] = "debt_wa"
                     await context.bot.send_message(chat_id, "مقدار بدهی را وارد کنید")
                     return
                 else:
                     await context.bot.send_message(chat_id, "شخص فوق در مخاطبین شما نیست")
+                    return
             else:    
                 await context.bot.send_message(chat_id, "شخص فوق در مخاطبین شما نیست")
+                return
     
     elif USER_STATE.get(user_id) == "debt_wa":
         try:
-            debt = Debt.add_debt(float(text), USER_DATA.get(user_id)[1], user[1])
-            USER_STATE.pop(user_id)
-            USER_DATA.pop(user_id)
+            debt = Debt.add_debt(float(text), USER_DATA.get("enter_user")[1], user[1])
+            USER_STATE.pop("enter_user")
+            USER_DATA.pop("enter_user")
             await context.bot.send_message(chat_id, f"Your request commited\n ID: {debt[0]}\n Debter: {debt[2]}\n creditor: {debt[3]}\n amount: {debt[1]}\n state: {debt[4]}")
             return
         except:
             await context.bot.send_message(chat_id, "مقدار مد نظر را به صورت عدد بفرستید")
+            return
     
     # add contact
     co_user = None
     if USER_STATE.get(user_id) == "sign_wu":
         co_user = User.get_username(text.lower().replace("@", ""))
         if co_user != 0:
-            USER_STATE.pop(user_id)
-            await context.bot.send_message(chat_id, f"کاربر فوق به لیست مخاطبین شما اضافه شد\nUsername: {co_user[1]}")
+            if not co_user in contact.find_contacts(user[0]):
+                USER_STATE.pop(user_id)
+                await context.bot.send_message(chat_id, f"کاربر فوق به لیست مخاطبین شما اضافه شد\nUsername: {co_user[1]}")
+                return
+            else:
+                USER_STATE.pop(user_id)
+                await context.bot.send_message(chat_id, "کاربر در مخاطبین شما هست")
+                return
         else:
             await context.bot.send_message(chat_id, f"کاربر یافت نشد")
+            return
 
 # Handllers
 def main():
