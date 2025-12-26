@@ -172,7 +172,12 @@ async def reply_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if text == "ریز حساب":
         await summery_command(update, context)
     elif text == "حساب شخصی":
-        await context.bot.send_message(chat_id, "یوزرنیم شخص مورد نظر را بفرستید")
+        USER_STATE[user_id] = "personal_a"
+        for u in User.get_contacts(user[0]):
+            keyboard.append([KeyboardButton(User.get_id(u[2])[1])])
+
+        reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+        await context.bot.send_message(chat_id, "شخص مد نظر را انتخاب کنید", reply_markup=reply_markup)
     elif text == "افزودن مخاطب":
         USER_STATE[user_id] = "sign_wu"
         await context.bot.send_message(chat_id, "یوزر نیم شخص مورد نظر را وارد کنید")
