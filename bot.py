@@ -3,18 +3,24 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKe
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes, filters, MessageHandler
 
 import sqlite3
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
 
 from user import *
 from debt import *
 
 # Enter your code here.
-TOKEN: Final = "8423150245:AAHXEZxcAsKSLkH_GLsdniD2SKiNqdLPDvs"
-USERNAME: Final = "@KNTUIE_BOT"
+TOKEN: Final = os.getenv("BOT_TOKEN")
+print(f"TOKEN: {TOKEN}")
+USERNAME: Final = os.getenv("BOT_USERNAME")
 
 User = User()
 Debt = Debt()
 
-conn = sqlite3.connect("db.sqlite3")
+db_name = os.getenv("DATABASE_NAME", "db.sqlite3")
+conn = sqlite3.connect(db_name) 
 cur = conn.cursor()
 
 USER_STATE = {}
@@ -35,10 +41,12 @@ mani_keyborad = [
         [KeyboardButton("ریز حساب")],
         [KeyboardButton("حساب شخصی")],
         [KeyboardButton("افزودن مخاطب")],
-        [KeyboardButton("افزودن بدهی")]
+        [KeyboardButton("افزودن بدهی")],
+        [KeyboardButton("مدیریت بدهی")]
     ]
 
 async def reset_keyboard(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """ بازشگت به منوی اصلی"""
     global mani_keyborad
     reply_markup = ReplyKeyboardMarkup(mani_keyborad, resize_keyboard=True)
     await update.message.reply_text("بازگشت به منوی اصلی", reply_markup=reply_markup)
@@ -57,6 +65,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"Hello {user[1]}, welcome here.", reply_markup=reply_markup)
         
 async def add_debt_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """ افزودن  بدهی"""
     creditor_username = update.effective_user.username
     creditor = User.get_username(creditor_username)
     creditor_contact = [row[2] for row in User.get_contacts(creditor[0])]
@@ -85,7 +94,7 @@ async def add_debt_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"Your request commited\n ID: {debt[0]}\n Debter: {debt[2]}\n creditor: {debt[3]}\n amount: {debt[1]}\n state: {debt[4]}")
   
 async def summery_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # What they have to pay
+    """ ریز حساب"""
     # Check if command is running
     if update.message:
         credits = Debt.find_debt_id(User.get_username(update.message.chat.username)[1])
@@ -96,7 +105,7 @@ async def summery_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     debts_m = "Debts :\n"
     for row in credits:
-        debts_m += f"ID: {row[0]} /Creditor: {row[2]} /Amount: {row[1]} /STATUS: {row[4]}\n\n"
+        debts_m += f"ID: {row[0]} /Creditor: {row[3]} /Amount: {row[1]} /STATUS: {row[4]}\n\n"
 
     # What you have to pay
     debts = Debt.find_credit_id(User.get_username(update.effective_user.username)[1])
@@ -116,6 +125,7 @@ async def change_status_command(update: Update, context: ContextTypes.DEFAULT_TY
     await update.message.reply_text(msg)
 
 async def accounting_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """ حساب شخصی"""
     user1 = User.get_username(update.message.chat.username)
     if len(context.args) != 0:    
         user2 = User.get_username((context.args[0]).replace("@", ""))
@@ -131,6 +141,7 @@ async def accounting_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return 0
         
 async def add_contact_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """ افزودن مخاطب"""
     user = User.get_username(update.effective_user.username)
     target_user = User.get_username(context.args[0].lower().replace("@", ""))
 
@@ -173,6 +184,7 @@ async def reply_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await summery_command(update, context)
     elif text == "حساب شخصی":
         USER_STATE[user_id] = "personal_a"
+        keyboard = [["بازگشت"]]
         for u in User.get_contacts(user[0]):
             keyboard.append([KeyboardButton(User.get_id(u[2])[1])])
 
@@ -189,7 +201,11 @@ async def reply_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
         await update.message.reply_text("شخص مد نظر را انتخاب کنید", reply_markup=reply_markup)
-
+    elif text == "مدیریت بدهی":
+        USER_STATE[user_id] = "ma"
+        keyboard = [["بازگشت"]]
+        reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+        await update.message.reply_text("ایدی بدهی را وارد کنید", reply_markup=reply_markup)
 
 async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
@@ -222,9 +238,10 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif USER_STATE.get(user_id) == "debt_wa":
         try:
             debt = Debt.add_debt(float(text), USER_DATA.get("enter_user")[1], user[1])
-            USER_STATE.pop("enter_user")
+            USER_STATE.pop(user_id)
             USER_DATA.pop("enter_user")
             await context.bot.send_message(chat_id, f"Your request commited\n ID: {debt[0]}\n Debter: {debt[2]}\n creditor: {debt[3]}\n amount: {debt[1]}\n state: {debt[4]}")
+            await reset_keyboard(update, context)
             return
         except:
             await context.bot.send_message(chat_id, "مقدار مد نظر را به صورت عدد بفرستید")
@@ -235,8 +252,9 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if USER_STATE.get(user_id) == "sign_wu":
         co_user = User.get_username(text.lower().replace("@", ""))
         if co_user != 0:
-            if not co_user in contact.find_contacts(user[0]):
+            if not co_user[0] in user_contact:
                 USER_STATE.pop(user_id)
+                User.create_contact(user[0], co_user[0])
                 await context.bot.send_message(chat_id, f"کاربر فوق به لیست مخاطبین شما اضافه شد\nUsername: {co_user[1]}")
                 return
             else:
@@ -247,6 +265,95 @@ async def message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await context.bot.send_message(chat_id, f"کاربر یافت نشد")
             return
 
+    # personal accounting
+    ac_user = None
+    if USER_STATE.get(user_id) == "personal_a":
+        if text == "بازگشت":
+            await reset_keyboard(update, context)
+            return
+        ac_user = User.get_username(text.lower().replace("@", ""))
+        if ac_user[0] in user_contact:
+            result = Debt.calculate_result(user[1], ac_user[1])
+            USER_STATE.pop(user_id)
+            await update.message.reply_text(f'بدهی شما به شخص فوق برابر {result} است')
+            await reset_keyboard(update, context)
+            return
+        else:
+            # Here should be some thing
+            pass
+
+    # Manage debts
+    if USER_STATE.get(user_id) == "ma":
+        if text == "بازگشت":
+            await reset_keyboard(update, context)
+            return
+        else:
+            try:
+                debt = Debt.find_debt(int(text))
+            except ValueError:
+                await context.bot.send_message(chat_id, "ID باید به شکل یک عدد باشد")
+            USER_DATA["enter_debt"] = debt
+            if debt != 0:   
+                keyboard = [["بازگشت"]]
+                if debt[4] == "pending":
+                    if debt[2] == user[1]:
+                        keyboard.append(["تایید شده"])
+                        keyboard.append(["رد شده"])
+                    else:
+                        await context.bot.send_message(chat_id, "شما توانایی ویرایش وضعیت این بدهی را ندارید")
+                        await reset_keyboard(update, context)
+                        return
+                elif debt[4] == "confirmed":
+                    if debt[3] == user[1]:
+                        keyboard.append(["پرداخت شده"])
+                    else:
+                        await context.bot.send_message(chat_id, "شما توانایی ویرایش وضعیت این بدهی را ندارید")
+                        await reset_keyboard(update, context)
+                        return
+                else:
+                    await context.bot.send_message(chat_id, "بدهی فوق قابل تغیر نمی باشد")
+                    return
+                
+                reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+                USER_DATA[user_id] = debt
+                USER_STATE[user_id] = "ca"
+                await update.message.reply_text("یکی از گزینه های زیر را انتخاب کنید", reply_markup=reply_markup) 
+            else:
+                await context.bot.send_message(chat_id, "چنین بدهی وجود ندارد. دوباره تلاش کنید")
+                
+    elif USER_STATE.get(user_id) == "ca":
+        if text == "بازگشت":
+            await reset_keyboard(update, context)
+            return
+        elif text == "تایید شده":
+            Debt.change_status(USER_DATA.get("enter_debt")[0], "confirmed")
+            USER_STATE.pop(user_id)
+            USER_DATA.pop("enter_debt")
+            await context.bot.send_message(chat_id, "انجام شد")
+            await reset_keyboard(update, context)
+            return
+        elif text == "زد شده":
+            Debt.change_status(USER_DATA.get("enter_debt")[0], "rejected")
+            USER_STATE.pop(user_id)
+            USER_DATA.pop("enter_debt")
+            await context.bot.send_message(chat_id, "انجام شد")
+            await reset_keyboard(update, context)
+            return
+        elif text == "پرداخت شده":
+            Debt.change_status(USER_DATA.get("enter_debt")[0], "payed")
+            USER_STATE.pop(user_id)
+            USER_DATA.pop("enter_debt")
+            await context.bot.send_message(chat_id, "انجام شد")
+            await reset_keyboard(update, context)
+            return
+
+        # Reset KeyBoard
+    
+    # Reset KeyBoard
+    if text == "بازگشت":
+        await reset_keyboard(update, context)
+        return
+      
 # Handllers
 def main():
     app = Application.builder().token(TOKEN).build()
@@ -261,7 +368,7 @@ def main():
     
     app.add_handler(CallbackQueryHandler(handle_buttons))
 
-    app.add_handler(MessageHandler(filters.Regex("^(افزودن حساب|افزودن مخاطب|ریز حساب|افزودن بدهی)$"), reply_handler))
+    app.add_handler(MessageHandler(filters.Regex("^(حساب شخصی|مدیریت بدهی|افزودن مخاطب|ریز حساب|افزودن بدهی)$"), reply_handler))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, message_handler))
 
     print("Start Polling...")

@@ -10,8 +10,8 @@ cu = conn.cursor()
 cu.execute("""CREATE TABLE IF NOT EXISTS debt(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 amount REAL NOT NULL,
-                debter_username INTEGER NOT NULL,
-                creditor_username INTEGER NOT NULL,
+                debter_username TEXT NOT NULL,
+                creditor_username TEXT NOT NULL,
                 status TEXT NOT NULL CHECK(status in ('pending', 'confirmed', 'rejected', 'payed'))
             )""")
 
@@ -56,21 +56,15 @@ class Debt():
         # username2 should pay to username1
         cu.execute("SELECT * FROM debt WHERE (debter_username, creditor_username) = (?, ?)", (username1, username2))
         debter_1 = cu.fetchall()
-        print(debter_1)
         cu.execute("SELECT * FROM debt WHERE (debter_username, creditor_username) = (?, ?)", (username2, username1))
         debter_2 = cu.fetchall()
-        print(debter_2)
         
         total_debt = 0
         for row in debter_1:
-            print(row)
-            if row[4] == "confirmed":
-                total_debt -+ row[1]
-                print(total_debt)
-        for row in debter_2:
-            print(row)
             if row[4] == "confirmed":
                 total_debt += row[1]
-                print(total_debt)
+        for row in debter_2:
+            if row[4] == "confirmed":
+                total_debt -= row[1]
         
         return total_debt
